@@ -8,20 +8,24 @@
 #######################################################################################
 #####################################MACROS############################################
 ######################f#################################################################
-#macro(comma)
+#macro(comma $list)
 #if($foreach.hasNext),#end
 #end
 #######################################################################################
 #macro(conditionalNF $conditional)
+#if( $helper.isChannelCondition($conditional) )
+$helper.printConditional($conditional)
+#else
 ${BR}if( $helper.findCondition($conditional) ) {
 #foreach( $n in $helper.orderCalls($conditional) )
 #if( $helper.isCycle($n) )#scatterNF($n)
 #elseif( $helper.isCall($n) )#callNF($n)
 #elseif( $helper.isExpression($n) )#expressionNF($n)
 #elseif( $helper.isConditional($n) )#conditionalNF($n)
-#end 
 #end
+#end 
 }
+#end
 #end
 #######################################################################################
 #macro(callNF $call)
@@ -54,7 +58,7 @@ nextflow.enable.dsl=2
 #######################################################################################
 #set($functions = $helper.getFunctions())
 #if (!$functions.isEmpty())
-include { $functions } from './genespace_function.nf'
+include { $functions } from './biouml_function.nf'
 #end
 #######################################################################################
 #foreach ( $import in $helper.getImports() )
@@ -77,7 +81,7 @@ $helper.getExternalInput($externalParameter)
 #######################################TASKS###########################################
 #######################################################################################
 #foreach( $task in $helper.getTasks())
-process $task.getName() {
+process $helper.getNextflowCallableName($task) {
 $helper.printDirectives($task, "  ")
 #set ($inputs = $helper.getOrderedInputs($task))
 #if ($inputs.size() > 0)
@@ -88,7 +92,7 @@ $BR  input:
 #if ($outputs.size() > 0)
 $BR  output:
 #foreach( $output in $outputs )
-  $helper.getType($output) $helper.getExpression($output),#if($helper.isOptional($output)) optional: true,#end emit: $helper.getName($output)
+  $helper.getType($output) $helper.getExpression($output),#if($helper.isOptional($output) && $helper.getType($output) == "path") optional: true,#end emit: $helper.getName($output)
 #end
 #end
 #if ($helper.getCommand($task) || $helper.getPrivateDeclarations($task).size() > 0)
@@ -113,7 +117,7 @@ $BR  $scriptType:
 ###################################WORKFLOWS###########################################
 #######################################################################################
 #foreach ( $workflow in $helper.getWorkflows() )
-workflow $helper.getWorkflowName($workflow) {
+workflow $helper.getNextflowCallableName($workflow) {
 #set ($externalParameters = $helper.getExternalParameters($workflow))
 #if ($externalParameters.size() > 0)
 $BR  take:
@@ -136,7 +140,7 @@ $BR  main:
 #if ($externalOutputs.size() > 0)
 $BR  emit: 
 #foreach( $externalOutput in $externalOutputs )
-#if ( $helper.getOutputExpression($externalOutput) )
+#if ( $helper.getOutputExpression($externalOutput) && !$helper.getOutputExpression($externalOutput).isEmpty())
   $helper.getName($externalOutput) = $helper.getOutputExpression($externalOutput)
 #else
   $helper.getName($externalOutput)
@@ -147,8 +151,9 @@ $BR  emit:
 #end
 ################################ENTRY WORKFLOW#########################################
 #if ( $helper.getWorkflows().size() > 0 )
+#set ($entryParameters = $helper.getEntryParameters())
 workflow {
-    $helper.getWorkflowName($diagram) ( #foreach($ep in $externalParameters)$helper.getEntryInput($ep)#comma($externalParameters) #end )
+    $helper.getEntryWorkflowName() ( #foreach($ep in $entryParameters)$helper.getEntryInput($ep)#comma($entryParameters) #end )
     $helper.generateWorkflowPublish( $diagram )
 }
 #end

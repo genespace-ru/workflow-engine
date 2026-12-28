@@ -8,7 +8,7 @@
 #######################################################################################
 #####################################MACROS############################################
 #######################################################################################
-#macro(comma)
+#macro(comma $list)
 #if($foreach.hasNext),#end
 #end
 #######################################################################################
@@ -34,11 +34,12 @@ ${BR}if ( $helper.findCondition($conditional) ) {
 #end
 #######################################################################################
 #macro(call $call)
+#set ( $diagramAlias = "")
 #set ( $diagramAlias = $helper.getExternalDiagramAlias($call) )
 #if(  $helper.getAlias($call) && !$helper.getAlias($call).isEmpty())
-  call #if( $diagramAlias )$diagramAlias.#end$helper.getTaskRef($call) as $helper.getAlias($call) {
+  call #if( !$diagramAlias.isEmpty() )$diagramAlias.#end$helper.getTaskRef($call) as $helper.getAlias($call) {
 #else
-  call #if( $diagramAlias )$diagramAlias.#end$helper.getTaskRef($call) {
+  call #if( !$diagramAlias.isEmpty() )$diagramAlias.#end$helper.getTaskRef($call) {
 #end
 #set ( $inputs = $helper.getCallInputs($call) )
 #if ( $inputs.size()> 0 )
@@ -68,7 +69,7 @@ ${BR}if ( $helper.findCondition($conditional) ) {
 version $helper.getVersion()$BR
 #######################################################################################
 #foreach ( $import in $helper.getImports() )
-import "$import.getSourceName()" as $import.getSourceAlias()
+import "${import.getSourceName()}.wdl" as $import.getSourceAlias()
 #end
 #foreach ( $struct in $helper.orderStructs() )
 #struct($struct)
