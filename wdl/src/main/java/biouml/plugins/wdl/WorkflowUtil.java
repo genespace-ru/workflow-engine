@@ -29,9 +29,7 @@ import biouml.plugins.wdl.diagram.WDLConstants;
 import biouml.plugins.wdl.model.ExpressionInfo;
 import biouml.plugins.wdl.model.MetaInfo;
 import biouml.plugins.wdl.nextflow.NextFlowGenerator;
-import biouml.plugins.wdl.nextflow.WDLNextflowFormatter;
-import biouml.plugins.wdl.parser.AstExpression;
-import biouml.plugins.wdl.parser.ExpressionFormatter;
+import biouml.plugins.wdl.nextflow.ReservedNameProcessor;
 import one.util.streamex.StreamEx;
 import ru.biosoft.access.DataCollectionUtils;
 import ru.biosoft.access.core.DataCollection;
@@ -367,17 +365,13 @@ public class WorkflowUtil
     {
         if( args == null )
             return;
-        if (args.contains( null ))
-        {
-            System.out.println( "" );
-        }
         n.getAttributes()
                 .add( new DynamicProperty( WDLConstants.ARGUMENTS_ATTR, String[].class, StreamEx.of( args ).toArray( String[]::new ) ) );
     }
 
     public static void setExpressionInfo(Node n, ExpressionInfo info)
     {
-        n.getAttributes().add( new DynamicProperty(WDLConstants.EXPRESSION_INFO_ATTR, ExpressionInfo.class, info ));
+        n.getAttributes().add( new DynamicProperty(WDLConstants.EXPRESSION_INFO_ATTR, ExpressionInfo.class, info.clone() ));
     }
     
     public static ExpressionInfo getExpressionInfo(Node n)
@@ -394,39 +388,23 @@ public class WorkflowUtil
             return null;
         }
     }
-    
-    public static String parseExpression(Node n, String type)
-    {
-        ExpressionInfo info = getExpressionInfo(n);
-        if (info != null)
-        {
-            AstExpression expression = info.getAST();
-            if (expression != null)
-            {              
-                if (type.equals( "WDL" ))
-                    return new ExpressionFormatter().format( expression );
-                else 
-                    return new WDLNextflowFormatter().format(expression);
-            }
-        }
-        return null;
-    }
 
     public static String getExpression(Node n)
     {
-        try
-        {
-            return n.getAttributes().getValueAsString( WDLConstants.EXPRESSION_ATTR );
-        }
-        catch( Exception ex )
-        {
-            return "ERROR " + ex.getMessage();
-        }
+        ExpressionInfo info = getExpressionInfo( n );
+        if (info == null)
+            return null;
+        return info.getExpression();
     }
+    
     public static void setExpression(Node n, String expression)
     {
-        n.getAttributes().add( new DynamicProperty( WDLConstants.EXPRESSION_ATTR, String.class, expression ) );
+        ExpressionInfo existing = getExpressionInfo( n );
+        ExpressionInfo info = ( existing != null ) ? existing.clone() : new ExpressionInfo( getType( n ), getName( n ), null );
+        info.setExpression( expression );
+        setExpressionInfo( n, info );
     }
+    
     public static Integer getPosition(Node n)
     {
         Object val = n.getAttributes().getValue( WDLConstants.POSITION_ATTR );
@@ -446,7 +424,7 @@ public class WorkflowUtil
 
     public static String getType(Node n)
     {
-        return n.getAttributes().getValueAsString( WDLConstants.TYPE_ATTR );
+        return  n.getAttributes().getValueAsString( WDLConstants.TYPE_ATTR );
     }
     
     public static String getDefaultValue(Node n)
@@ -462,6 +440,9 @@ public class WorkflowUtil
 
     public static String getCallName(Compartment n)
     {
+        String nfName = n.getAttributes().getValueAsString( ReservedNameProcessor.CALL_NAME );
+        if( nfName != null )
+            return nfName;
         String alias = getAlias(n);
         if (alias != null && !alias.isEmpty())
             return alias;
@@ -507,6 +488,9 @@ public class WorkflowUtil
             String diagramAlias = getExternalDiagramAlias( call );
             String diagramName = getDiagramRef( call );
             String taskName = getTaskRef( call );
+            String nfImportName = call.getAttributes().getValueAsString( ReservedNameProcessor.IMPORT_NAME );
+            if( nfImportName != null )
+                taskName = nfImportName;
             String alias = getAlias(call);
             if( diagramName != null )
             {
@@ -546,8 +530,6 @@ public class WorkflowUtil
             setName( n, getName( from ) );
         if( getType( n ) == null )
             setType( n, getType( from ) );
-        if( getExpression( n ) == null )
-            setExpression( n, getExpression( from ) );
         if( getExpressionInfo( n ) == null )
             setExpressionInfo( n, getExpressionInfo( from ) );
     }
@@ -663,10 +645,6 @@ public class WorkflowUtil
                 .orElse( null );
     }
     
-    public static Compartment findCallee(Compartment call)
-    {
-        return findCallee(call, null);
-    }
     /**
      * Returns task corresponding to this call in diagram and other diagrams in BioUML repository (for now only in the same data collection)
      * Or if this call is a call of workflow - return this workflow
@@ -687,6 +665,8 @@ public class WorkflowUtil
             else
             {
                 DataCollection origin = diagram.getOrigin();
+                if (origin == null)
+                    return null;
                 try
                 {
                     diagram = (Diagram)origin.get( ref );
@@ -1117,9 +1097,10 @@ public class WorkflowUtil
     public static String getAlias(Node call)
     {
         DynamicProperty dp = call.getAttributes().getProperty( WDLConstants.CALL_NAME_ATTR );
-        if( dp == null || dp.getValue() == null)
+        if( dp == null || dp.getValue() == null )
             return null;
-        return dp.getValue().toString();
+        String value = dp.getValue().toString();
+        return value.isEmpty() ? null : value;
     }
 
     public static String findExpression(String variable, Compartment process)
@@ -1290,6 +1271,8 @@ public class WorkflowUtil
     public static void setRuntimeProperty(Compartment process, String name, String property)
     {
         Map<String, String> runTime = WorkflowUtil.getRuntime( process );
+        if (runTime == null)
+            runTime = new HashMap<>();
         runTime.put( name, property );
         WorkflowUtil.setRuntime( process, runTime );
     }
@@ -1353,5 +1336,20 @@ public class WorkflowUtil
         }
         return false;
     }
-   
+    
+    public static String getWDLCommandType(Compartment task)
+    {
+        Object val = task.getAttributes().getValue( WDLConstants.WDL_COMMAND_TYPE_ATTR );
+        if (val instanceof String)
+            return (String)val;
+        else if (val == null)
+            return WDLConstants.ARROW_COMMAND_TYPE; 
+        else
+            return "ERROR";
+    }
+    
+    public static void setWDLCommandType(Compartment task, String type)
+    {
+        task.getAttributes().add( new DynamicProperty(  WDLConstants.WDL_COMMAND_TYPE_ATTR, String.class, type ) );
+    }
 }

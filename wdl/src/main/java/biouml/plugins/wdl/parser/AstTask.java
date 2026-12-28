@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import biouml.plugins.wdl.diagram.WDLConstants;
 import one.util.streamex.StreamEx;
 
 public class AstTask extends AstScope
@@ -44,27 +45,26 @@ public class AstTask extends AstScope
         List<AstDeclaration> result = new ArrayList<>();
         for( Node node : children )
         {
-            if( node instanceof AstCommand )
-               break;
-
             if( node instanceof AstDeclaration )
                 result.add( (AstDeclaration)node );
-
         }
         return result;
     }
 
+    public String getCommandType()
+    {
+        AstCommand command = StreamEx.of( children ).select( AstCommand.class ).findAny().orElse( null );
+        if (command == null)
+            return null;
+        String openning = command.getChildren()[0].toString();
+        if (WDLConstants.LEFT_BRACKET.equals( openning ))
+            return WDLConstants.BRACKET_COMMAND_TYPE;
+        else return WDLConstants.ARROW_COMMAND_TYPE;
+    }
+    
     public String getCommand()
     {
         return StreamEx.of( children ).select( AstCommand.class ).map( n -> n.getBashString().getCommand() ).findAny().orElse( null );
-        //        for (Node node: children)
-        //        {
-        //            if (node instanceof AstCommand)
-        //            {
-        //                return ((AstCommand)node).getBashString().getCommand();
-        //            }
-        //        }
-        //        return null;
     }
 
     public Map<String, String> getRuntime()

@@ -40,6 +40,7 @@ import biouml.plugins.wdl.nextflow.ast.ArgumentsCollector;
 import biouml.plugins.wdl.nextflow.ast.NextFlowFormatter;
 import biouml.plugins.wdl.nextflow.ast.NextflowParser;
 import biouml.plugins.wdl.nextflow.ast.ParamsCollector;
+import biouml.plugins.wdl.nextflow.ast.NextflowSSATransformer;
 import one.util.streamex.StreamEx;
 import ru.biosoft.util.ApplicationUtils;
 
@@ -124,7 +125,7 @@ public class NextFlowImporter
     public Diagram importNextflow(String nextflow, Diagram diagram) throws Exception
     {
         parseNextflow( diagram.getName(), nextflow );
-        new DiagramGenerator().generateDiagram( scriptInfo, diagram, null );
+        new DiagramGenerator().generateDiagram( scriptInfo, diagram );
         return diagram;
     }
 
@@ -140,10 +141,15 @@ public class NextFlowImporter
         nextflow = nextflow.replace( "\\\r\n", "\r\n" );
         scriptInfo = new ScriptInfo( name );
         List<ASTNode> nodes = NextflowParser.parse( nextflow, false, CompilePhase.SEMANTIC_ANALYSIS );
+        NextflowUnwrapper unwrapper = new NextflowUnwrapper(this);
+        unwrapper.unwrapAst( nodes );
+
+        new NextflowSSATransformer().transform( nodes );
         for( MethodCallExpression include : getIncludes( nodes ) )
         {
             ImportInfo importInfo = parseInclude( include );
-            scriptInfo.addImport( importInfo );
+            if( importInfo != null )
+                scriptInfo.addImport( importInfo );
         }
         for( MethodCallExpression process : getProcesses( nodes ) )
         {
@@ -175,6 +181,7 @@ public class NextFlowImporter
             info.setName( variable );
             main.addObject( info );
         }
+        unwrapper.unwrapModel( scriptInfo );
         return scriptInfo;
     }
 
@@ -222,6 +229,8 @@ public class NextFlowImporter
                 }
             }
         }
+        if (path.equals( "./biouml_function.nf" ))
+                return null;
 
         ScriptInfo importedScript = scriptLoader.loadScript( path );
         this.importedScripts.put( path, importedScript );
@@ -543,7 +552,7 @@ public class NextFlowImporter
     private void parseConditionalBlock(IfStatement ifStatement, ConditionalInfo conditionalInfo, WorkflowInfo workflowInfo) throws Exception
     {
         String condition = nextflowFormatter.format( ifStatement.getBooleanExpression() );
-        Set<String> arguments = new ArgumentsCollector().getArguments( ifStatement.getBooleanExpression() );
+        Set<String> arguments = new ArgumentsCollector(this).getArguments( ifStatement.getBooleanExpression() );
         conditionalInfo.addCondition( condition, arguments );
         BlockStatement ifBlock = (BlockStatement)ifStatement.getIfBlock();
         for( Statement inBlockStatement : ifBlock.getStatements() )
@@ -569,7 +578,7 @@ public class NextFlowImporter
         ExpressionInfo expressionInfo = new ExpressionInfo();
         expressionInfo.setExpression( nextflowFormatter.format( methodCall ) );
         expressionInfo.setName( "" );
-        expressionInfo.setArguments( new ArgumentsCollector().getArguments( methodCall ) );
+        expressionInfo.setArguments( new ArgumentsCollector(this).getArguments( methodCall ) );
         return expressionInfo;
     }
 
@@ -679,16 +688,31 @@ public class NextFlowImporter
         }
         return null;
     }
-
-    public static boolean isTaskCall(Expression expression)
+    
+    public boolean isTaskCall(Expression expression)
     {
         if( expression instanceof MethodCallExpression )
         {
             Expression method = ( (MethodCallExpression)expression ).getMethod();
             Expression object = ( (MethodCallExpression)expression ).getObjectExpression();
-            return isThis( object ) && method instanceof ConstantExpression;
+            if( isThis( object ) && method instanceof ConstantExpression )
+            {
+                String name = ( (ConstantExpression)method ).getValue().toString();
+                return scriptInfo.getTask( name ) != null || scriptInfo.getWorkflow( name ) != null
+                        || importedExecutables.containsKey( name );
+            }
         }
         return false;
+    }
+
+    private ExecutableInfo findExecutable(String name)
+    {
+        ExecutableInfo executable = scriptInfo.getTask( name );
+        if( executable == null )
+            executable = scriptInfo.getWorkflow( name );
+        if( executable == null )
+            executable = importedExecutables.get( name );
+        return executable;
     }
 
     public CallInfo createCallInfo(MethodCallExpression methodCall, WorkflowInfo workflowInfo)
@@ -701,12 +725,7 @@ public class NextFlowImporter
         {
             String taskName = ( (ConstantExpression)method ).getValue().toString();
 
-            ExecutableInfo executable = scriptInfo.getTask( taskName );
-            if( executable == null )
-                executable = scriptInfo.getWorkflow( taskName );
-            if( executable == null )
-                executable = importedExecutables.get( taskName );
-
+            ExecutableInfo executable = this.findExecutable( taskName );
             List<ExpressionInfo> taskInputs = executable.getInputs();
 
             callInfo.setTaskName( taskName );
@@ -728,7 +747,7 @@ public class NextFlowImporter
                     InputInfo inputInfo = new InputInfo();
                     inputInfo.setExpression( input );
                     inputInfo.setName( taskInput.getName() );
-                    inputInfo.setArguments( new ArgumentsCollector().getArguments( argument ) );
+                    inputInfo.setArguments( new ArgumentsCollector(this).getArguments( argument ) );
                     callInfo.addInputInfo( inputInfo );
                     index++;
                 }
@@ -738,7 +757,7 @@ public class NextFlowImporter
                     InputInfo inputInfo = new InputInfo();
                     inputInfo.setName( taskInput.getName() );
                     inputInfo.setExpression( rhs );
-                    inputInfo.setArguments( new ArgumentsCollector().getArguments( argument ) );
+                    inputInfo.setArguments( new ArgumentsCollector(this).getArguments( argument ) );
                     callInfo.addInputInfo( inputInfo );
                     index++;
                 }

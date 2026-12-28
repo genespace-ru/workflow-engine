@@ -29,7 +29,6 @@ import biouml.plugins.wdl.model.ScriptInfo;
 import biouml.plugins.wdl.model.StructInfo;
 import biouml.plugins.wdl.model.TaskInfo;
 import biouml.plugins.wdl.model.WorkflowInfo;
-import biouml.plugins.wdl.parser.ExpressionParser;
 import biouml.standard.type.DimensionEx;
 import biouml.standard.type.Stub;
 import one.util.streamex.StreamEx;
@@ -43,8 +42,6 @@ import ru.biosoft.util.DPSUtils;
 public class DiagramGenerator
 {
     protected static final Logger log = Logger.getLogger( WDLImporter.class.getName() );
-
-    //    private boolean doImportDiagram = false;
     private Map<String, Diagram> allimports = new HashMap<>();
     private Map<String, Diagram> imports = new HashMap<>();
     private Map<String, Compartment> importedExecutables = new HashMap<>();
@@ -205,7 +202,6 @@ public class DiagramGenerator
         for( Node node : nodes )
         {
             Node newNode = node;
-            System.out.println( "Clone " + newNode.getName() );
             Edge[] edges = node.getEdges();
             int length = edges.length;
             int j = 0;
@@ -355,16 +351,6 @@ public class DiagramGenerator
                     }
                 }
             }
-            //            else
-            //            {
-            //                List<String> args = WorkflowUtil.findPossibleArguments( expression );
-            //                for( String arg : args )
-            //                {
-            //                    List<Node> sources = WorkflowUtil.findSources( arg, enclosingWorkflow );
-            //                    for( Node source : sources )
-            //                        createLink( source, node );
-            //                }
-            //            }
         }
     }
 
@@ -372,14 +358,15 @@ public class DiagramGenerator
     {
         String name = WDLSemanticController.uniqName( parent, "condition" );
         Node node = createNode( parent, name, WDLConstants.CONDITION_TYPE );
+        node.setNotificationEnabled( false );
         WorkflowUtil.setExpression( node, expression );
         ExpressionInfo info = new ExpressionInfo();
         info.setExpression( expression );
-        info.setAST( new ExpressionParser().parseExpression( expression ) );
         WorkflowUtil.setExpressionInfo( node, info );
         node.setTitle( name );
         node.setShapeSize( new Dimension( 80, 60 ) );
         parent.put( node );
+        node.setNotificationEnabled( true );
         return node;
     }
 
@@ -424,6 +411,7 @@ public class DiagramGenerator
         WorkflowUtil.setCommandType( c, task.getCommand().getType() );
         WorkflowUtil.setCommand( c, task.getCommand().getScript() );
         WorkflowUtil.setRuntime( c, task.getRuntime() );
+        WorkflowUtil.setWDLCommandType( c, task.getCommand().getWdlType() );
         c.setTitle( name );
         c.setNotificationEnabled( false );
         c.setShapeSize( new Dimension( 200, 0 ) );
@@ -564,7 +552,6 @@ public class DiagramGenerator
     {
         WorkflowUtil.setName( node, declaration.getName() );
         WorkflowUtil.setType( node, declaration.getType() );
-        WorkflowUtil.setExpression( node, declaration.getExpression() );
         WorkflowUtil.setArguments( node, declaration.getArguments() );
         WorkflowUtil.setExpressionInfo( node, declaration );
     }
@@ -612,7 +599,8 @@ public class DiagramGenerator
         c.setShapeSize( new Dimension( 200, 0 ) );
         c.setTitle( title );
         WorkflowUtil.setTaskRef( c, taskRef );
-        WorkflowUtil.setAlias(c, alias);
+        if( alias != null && !alias.isEmpty() )
+            WorkflowUtil.setAlias( c, alias );
 
         if( diagramRef != null )
             WorkflowUtil.setDiagramRef( c, diagramRef );
@@ -652,7 +640,9 @@ public class DiagramGenerator
                 Node portNode = null;
                 if( WorkflowUtil.isOutput( node ) || WorkflowUtil.isExternalOutput( node ) )
                 {
-                    portNode = addPort( node.getName(), WDLConstants.OUTPUT_TYPE, WorkflowUtil.getPosition( node ), c );                 
+                    portNode = addPort( node.getName(), WDLConstants.OUTPUT_TYPE, WorkflowUtil.getPosition( node ), c );    
+                    WorkflowUtil.setExpression( portNode, WorkflowUtil.getExpression( node ) );
+                  WorkflowUtil.setExpressionInfo( portNode, WorkflowUtil.getExpressionInfo( node ).clone());
                     outputs++;
                 }
                 else if( WorkflowUtil.isInput( node ) )
@@ -662,11 +652,13 @@ public class DiagramGenerator
                         WorkflowUtil.setDefaultValue( portNode, WorkflowUtil.getExpression( node ) );
                     inputs++;
                 }
+                else
+                {
+                    continue;
+                }
                 WorkflowUtil.setName( portNode, WorkflowUtil.getName( node ) );
                 WorkflowUtil.setType( portNode, WorkflowUtil.getType( node ) );
-                WorkflowUtil.setPosition( portNode, WorkflowUtil.getPosition( node ) );
-                WorkflowUtil.setExpression( portNode, WorkflowUtil.getExpression( node ) );
-                WorkflowUtil.setExpressionInfo( portNode, WorkflowUtil.getExpressionInfo( node ).clone());
+                WorkflowUtil.setPosition( portNode, WorkflowUtil.getPosition( node ) );         
             }
         }
 
