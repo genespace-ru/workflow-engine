@@ -299,7 +299,11 @@ public class WorkflowVelocityHelper
 
     public String getExternalDiagramAlias(Compartment call)
     {
-        return WorkflowUtil.getExternalDiagramAlias( call );
+        String alias = WorkflowUtil.getExternalDiagramAlias( call );
+        // wdl.vm does #set($diagramAlias = getExternalDiagramAlias(...)) then
+        // #if(!$diagramAlias.isEmpty())$diagramAlias.#end — a null here makes some Velocity
+        // versions render the literal '$diagramAlias' into the generated script
+        return alias == null ? "" : alias;
     }
 
     public Object getBeforeCommand(Compartment task)
