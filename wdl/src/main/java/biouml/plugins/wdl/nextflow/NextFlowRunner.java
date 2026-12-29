@@ -36,20 +36,25 @@ import biouml.plugins.wdl.WorkflowSettings;
 import biouml.plugins.wdl.WorkflowUtil;
 import one.util.streamex.StreamEx;
 import ru.biosoft.access.DataCollectionUtils;
+import ru.biosoft.access.DataElementImporterRegistry;
+import ru.biosoft.access.DataElementImporterRegistry.ImporterInfo;
 import ru.biosoft.access.FileImporter;
 import ru.biosoft.access.core.DataCollection;
+import ru.biosoft.access.core.DataElementImporter;
 import ru.biosoft.access.core.DataElement;
 import ru.biosoft.access.core.DataElementPath;
 import ru.biosoft.util.ApplicationUtils;
 
 public class NextFlowRunner
 {
-	private static final String BIOUML_FUNCTIONS_NF = "resources/biouml_function.nf";
+	// the resource was renamed to genespace_function.nf (e087eab); the generated file keeps the
+	// biouml_function.nf name because nextflow.vm includes './biouml_function.nf'
+	private static final String FUNCTIONS_NF = "resources/genespace_function.nf";
 	private static final Logger log = Logger.getLogger(NextFlowRunner.class.getName());
 
     public static File generateFunctions(String outputDir) throws IOException
 	{
-		InputStream inputStream = NextFlowRunner.class.getResourceAsStream(BIOUML_FUNCTIONS_NF);
+		InputStream inputStream = NextFlowRunner.class.getResourceAsStream(FUNCTIONS_NF);
 		File result = new File(outputDir, "biouml_function.nf");
 		Files.copy(inputStream, result.toPath(), StandardCopyOption.REPLACE_EXISTING);
 		return result;
@@ -441,7 +446,14 @@ public class NextFlowRunner
                 {
                     subCollection = DataCollectionUtils.createSubCollection( dc.getCompletePath().getChildPath( outputName ) );
                 }
-                new FileImporter().doImport( subCollection, new File(path), outputName, null, log );
+                File file = new File( path );
+                DataElementImporter importer = null;
+                ImporterInfo[] info = DataElementImporterRegistry.getAutoDetectImporter( file, subCollection, false );
+                if( info != null && info.length > 0 )
+                    importer = info[0].cloneImporter();
+                else
+                    importer = new FileImporter();
+                importer.doImport( subCollection, file, outputName, null, log );
             }
             else if (type.equals( "Array[File]" ) || type.equals( "Array[File]?" ))
             {

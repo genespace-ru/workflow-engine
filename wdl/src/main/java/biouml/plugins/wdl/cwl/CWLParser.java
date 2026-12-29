@@ -21,6 +21,7 @@ import biouml.plugins.wdl.WorkflowUtil;
 import biouml.plugins.wdl.diagram.DiagramGenerator;
 import biouml.plugins.wdl.diagram.WDLConstants;
 import biouml.plugins.wdl.diagram.WDLDiagramType;
+import biouml.plugins.wdl.model.CommandInfo;
 import biouml.standard.type.DiagramInfo;
 import biouml.standard.type.Stub;
 import one.util.streamex.StreamEx;
@@ -71,6 +72,10 @@ public class CWLParser
                 throw new Exception( "Unknown class: " + getString( map, "class" ) );
         }
         createRelations();
+        // same as DiagramGenerator.generateDiagram: in a workflow diagram the tasks are
+        // represented by their calls, so hide the task compartments from the view
+        if( !WorkflowUtil.hasOnlyTasks( diagram ) )
+            diagram.recursiveStream().select( Node.class ).filter( n -> WorkflowUtil.isTask( n ) ).forEach( n -> n.setVisible( false ) );
         diagram.setNotificationEnabled( true );
         return diagram;
     }
@@ -113,6 +118,10 @@ public class CWLParser
             String type = getString( output, "type", "" );
             Map outputBinding = getMap( output, "outputBinding" );
             String expression = getString( outputBinding, "glob", "" );
+            // the glob is stored as a BioUML expression; a bare string must be quoted,
+            // otherwise generated scripts render 'path hello.txt' (a variable reference)
+            if( !expression.isEmpty() && expression.charAt( 0 ) != '\'' && expression.charAt( 0 ) != '"' )
+                expression = "\"" + expression + "\"";
             String portId = generateUniqueName( task, outputName );
             Node port = DiagramGenerator.addPort( portId, WDLConstants.OUTPUT_TYPE, outputCount, task );
             WorkflowUtil.setName( port, outputName );
@@ -123,6 +132,8 @@ public class CWLParser
 
         String command = processCommand( baseCommand, arguments, inputs );
         WorkflowUtil.setCommand( task, command );
+        // without a command type the nextflow template renders a literal '$scriptType:' directive
+        WorkflowUtil.setCommandType( task, CommandInfo.TYPE_SCRIPT );
 
         int maxPorts = Math.max( inputCount, outputCount );
         int height = Math.max( 50, 24 * maxPorts + 8 );
@@ -253,12 +264,17 @@ public class CWLParser
             taskRef = taskRef.substring( 1 );
 
         Compartment task = (Compartment)diagram.findNode( taskRef );
+        if( task == null )
+            throw new Exception( "Can not resolve task '" + taskRef + "' referenced by step '" + name + "'" );
         String id = generateUniqueName( parent, name );
         Compartment call = new Compartment( parent, new Stub( null, id, WDLConstants.CALL_TYPE ) );
         call.setShapeSize( new Dimension( 200, 0 ) );
         call.setNotificationEnabled( false );
         WorkflowUtil.setTaskRef( call, taskRef );
         WorkflowUtil.setCallName( call, name );
+        // the model name carries a uniqueness suffix (e.g. sayCWLHello_1) because the task
+        // occupies the plain name; display the step name itself, like DiagramGenerator.createCallNode does
+        call.setTitle( name );
         int inputCount = 0;
         for( String inKey : inMap.keySet() )
         {
@@ -322,18 +338,35 @@ public class CWLParser
     public void addSourceEdges(Node node)
     {
         String expression = WorkflowUtil.getExpression( node );
+        // empty outputSource is legitimate (the generator emits it when a workflow output
+        // has no expression): import the node without a source edge instead of failing
+        if( expression == null || expression.trim().isEmpty() )
+            return;
         if( expression.contains( "." ) )
         {
             String[] parts = expression.split( "\\." );
             String sourceCallName = parts[0];
             String sourcePortName = parts[1];
-            Node sourceCall = WorkflowUtil.findCall( sourceCallName, diagram );
-            Node sourcePort = (Node) ( (Compartment)sourceCall ).get( sourcePortName );
+            Compartment sourceCall = WorkflowUtil.findCall( sourceCallName, diagram );
+            if( sourceCall == null )
+                throw new IllegalStateException( "Can not resolve call '" + sourceCallName + "' in expression '" + expression + "'" );
+            // the port model name may differ from its workflow name (port names are made unique over the whole diagram),
+            // so look the port up by its workflow name first
+            Node sourcePort = WorkflowUtil.findOutput( sourcePortName, sourceCall );
+            if( sourcePort == null )
+                sourcePort = (Node)sourceCall.get( sourcePortName );
+            if( sourcePort == null )
+                throw new IllegalStateException(
+                        "Can not resolve output '" + sourcePortName + "' of call '" + sourceCallName + "' in expression '" + expression + "'" );
             DiagramGenerator.createLink( sourcePort, node);
         }
         else
         {
-            Node source = diagram.findNode( expression );
+            Node source = WorkflowUtil.findExternalParameter( expression, diagram );
+            if( source == null )
+                source = diagram.findNode( expression );
+            if( source == null )
+                throw new IllegalStateException( "Can not resolve '" + expression + "' in expression of node '" + node.getName() + "'" );
             DiagramGenerator.createLink( source, node );
         }
     }

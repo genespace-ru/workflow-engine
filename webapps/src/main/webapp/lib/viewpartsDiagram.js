@@ -6491,13 +6491,23 @@ function WDLViewPart()
         tabDiv.find( "li" ).removeClass( "ui-corner-top" ).addClass( "ui-corner-left" ).css({"width":"95px"});
         
         this.wdlDiv = tabDiv.find("#wdl_wdl");
-        this.scriptEditor["wdl"] = this.initScriptEditor(this.wdlDiv, "shell");
+        var div = $('<div class="ui-widget-content"/>').css({"min-height":"150px"});
+        this.wdlDiv.append(div);
+        this.scriptEditor["wdl"] = this.initScriptEditor(div, "shell");
         
+        var nextflowParent = $('<div class="same-height-parent">');    
+        var nfScript = $('<div id="wdl_nextflow_script" class="same-height-child ui-widget-content">');
+        nextflowParent.append(nfScript);
+        this.scriptEditor["nextflow"] = this.initScriptEditor(nfScript, "shell");   
+        this.mainLogDiv = $('<div id="' + this.tabId + '_log" class="same-height-child ui-widget-content"><div style="text-align:center;">Nextflow log</div></div>').css({"min-width":"320px"});
+        nextflowParent.append(this.mainLogDiv);
         this.nextflowDiv = tabDiv.find("#wdl_nextflow");
-        this.scriptEditor["nextflow"] = this.initScriptEditor(this.nextflowDiv, "shell");
+        this.nextflowDiv.append(nextflowParent);
 		
 		this.cwlDiv = tabDiv.find("#wdl_cwl");
-		this.scriptEditor["cwl"] = this.initScriptEditor(this.cwlDiv, "shell");
+        var div = $('<div class="ui-widget-content"/>').css({"min-height":"150px"});
+        this.cwlDiv.append(div);
+        this.scriptEditor["cwl"] = this.initScriptEditor(div, "shell");
         
         this.settingsDiv = tabDiv.find("#wdl_settings");
         this.settingsPI = $('<div id="' + this.tabId + '_pi"></div>').css({"width":"500px", "float":"left", "margin-right": "15px"});
@@ -6509,11 +6519,11 @@ function WDLViewPart()
     this.initScriptEditor = function(parentDiv, mode)
     {
         var scriptEditor = {};
-        var div = $("<div/>").css({border: "1px solid black", "min-height":"150px"});
+        //var div = $("<div/>").css({border: "1px solid black", "min-height":"150px"});
         var textArea = $('<textarea style="width: 100%; height: 100%;"/>');
-        div.append(textArea);
-        parentDiv.append(div);
-        scriptEditor.tab = div;
+        parentDiv.append(textArea);
+        //parentDiv.append(div);
+        scriptEditor.tab = parentDiv;
         scriptEditor.commandStack = [];
         scriptEditor.stackPos = 0;
         scriptEditor.editor = CodeMirror.fromTextArea(textArea.get(0), {
@@ -6680,21 +6690,30 @@ function WDLViewPart()
     };
     
     this.wdl2diagramActionClick = function()
-    {
-        queryBioUML("web/wdl/wdl2diagram",
         {
-            de: _this.diagram.completeName,
-            wdl: _this.scriptEditor.wdl.editor.getValue()
-        }, function(data)
-        {
-            _this.diagram.setChanged(true);
-            _this.diagram.updateDocumentView();
-        },
-        function(data)
-        {
-            logger.error(data.message);
-        });
-    };
+            queryBioUML("web/wdl/text2diagram",
+            {
+                de: _this.diagram.completeName,
+                text: _this.scriptEditor[_this.type].editor.getValue(),
+                type: _this.type
+            }, function(data)
+            {
+                _this.diagram.setChanged(true);
+                _this.diagram.updateDocumentView();
+                for(var t of ["wdl", "nextflow", "cwl"])
+                {
+                    if(t != _this.type)
+                    {
+                        _this.scriptEditor[t].editor.setValue(resources.vpWDLUpdateMessage.replace("{type}", _this.type));
+                        _this.needUpdate[t] == true;
+                    }                    
+                }
+            },
+            function(data)
+            {
+                logger.error(data.message);
+            });
+        };
     
     this.runActionClick = function()
     {
@@ -6707,15 +6726,16 @@ function WDLViewPart()
         }, function(data)
         {
             setToolbarButtonEnabled(_this.runAction, true);
-            var path = data.values;
+            var path = data.values.result;
             if(path)
             {
-                refreshTreeBranch(path, true);
+                refreshTreeBranch(path, true, true);
                 setTimeout(function()
                 {
                     openBranch(path);
                 }, 200);
-                //openBranch(path);
+                _this.mainLogDiv.show();
+                updateLog(_this.mainLogDiv,data.values.log);
             }
         }, function (data){
             setToolbarButtonEnabled(_this.runAction, true);

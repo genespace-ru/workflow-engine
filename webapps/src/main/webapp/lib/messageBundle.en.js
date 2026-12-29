@@ -523,6 +523,8 @@ var resourcesEN = {
     vpOptSimulation: "Simulation",
 
     vpExperimentsSaved: "Experiment {expname} saved",
+    
+    vpWDLUpdateMessage: "The diagram was changed by applying the {type} script. Please update the content of this script tab by pressing 'Update WDL from Diagram' toolbar button.",
         
     vpTabLogsTitle: "Logs",
     vpTabLogsUnavailable: "Log is unavailable",
