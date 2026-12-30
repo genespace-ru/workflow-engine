@@ -14,7 +14,6 @@ removeElement.json
 removeProject.json
 setCurrentProject.json
 openMolecule.json
-editProperties.json
 changeType.json
 gitClone.json:Experimental
 gitPull.json:Experimental

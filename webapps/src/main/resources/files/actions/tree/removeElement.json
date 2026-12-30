@@ -10,36 +10,32 @@
     {
 		var path = getElementPath(completePath);
 		var name = getElementName(completePath);
-		if(!name) return -1;
+		if(!name || !path) return -1;
         
-        
-        var dc = null;
-        var dctype = null;
-        if(!path)
+        var parentDc = getDataCollection(path);
+        var parentDcType = null;
+        var parentPath = getElementPath(path);
+        if(!parentPath)
         {
-            dc = getDataCollection(completePath);
-            dctype = dc.getClassNoParent();
+            parentDcType = parentDc.getClassNoParent();
         }
         else
         {
-            dc = getDataCollection(path);
-            dctype = dc.getClass();
+            var parentParentDc = getDataCollection(parentPath);
+            parentDcType = parentParentDc.getClass();
         }
-        var dc = getDataCollection(path);
-        if( instanceOf(dctype, 'ru.biosoft.access.core.FolderCollection') )
+        if( instanceOf(parentDcType, 'ru.biosoft.access.core.FolderCollection') )
         {
             return true;
         }
-        var type = dc.getChildClass(name);
-		if (instanceOf(type,'ru.biosoft.bsa.Track') || instanceOf(type,'ru.biosoft.table.TableDataCollection')
-			|| (instanceOf(type,'ru.biosoft.access.core.FolderCollection') && instanceOf(dc.getClass(),'ru.biosoft.access.core.FolderCollection')) 
+        
+        var type = parentDc.getChildClass(name);
+        //console.log('Removing ' + completePath + ' parentDcType ' + parentDcType + ' child type ' + type);
+		if ( instanceOf(type,'biouml.model.Diagram')
+            || instanceOf(type,'ru.biosoft.table.TableDataCollection')
 			|| instanceOf(type,'ru.biosoft.access.file.FileDataElement')
-			|| instanceOf(type,'ru.biosoft.bsa.project.Project') || instanceOf(type,'ru.biosoft.plugins.javascript.JSElement')
-			|| (instanceOf(type,'ru.biosoft.access.TransformedDataCollection') && instanceOf(getDataCollection(completePath).getChildClass(),'ru.biosoft.bsa.SiteModel'))
-            || instanceOf(type,'biouml.plugins.optimization.Optimization') || instanceOf(type,'biouml.standard.simulation.plot.Plot')
-            || instanceOf(type,'ru.biosoft.access.ImageDataElement') || instanceOf(type,'ru.biosoft.access.core.TextDataElement')
-            || (instanceOf(type,'biouml.model.Diagram'))
-            || (instanceOf(type,'ru.biosoft.bsa.analysis.WeightMatrixCollection') && path.substring(0,5)=='data/'))
+            || instanceOf(type,'ru.biosoft.access.ImageDataElement') 
+            || instanceOf(type,'ru.biosoft.access.core.TextDataElement'))
         {
             return true;
         }
