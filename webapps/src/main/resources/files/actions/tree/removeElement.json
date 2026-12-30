@@ -21,8 +21,7 @@
         }
         else
         {
-            var parentParentDc = getDataCollection(parentPath);
-            parentDcType = parentParentDc.getClass();
+            parentDcType = parentDc.getClass();
         }
         if( instanceOf(parentDcType, 'ru.biosoft.access.core.FolderCollection') )
         {
